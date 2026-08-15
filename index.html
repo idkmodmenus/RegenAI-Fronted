@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RegenAI</title>
+  <style>
+    :root {
+      --text-primary: #1a1a1a;
+      --text-secondary: #666;
+      --text-tertiary: #999;
+      --text-quaternary: #bbb;
+      --surface: #fff;
+      --surface-muted: #f5f5f5;
+      --border: #e5e5e5;
+      --danger: #dc2626;
+      --positive: #16a34a;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas, "Courier New", monospace;
+      --t-fast: 120ms;
+      --t-normal: 200ms;
+      --t-slow: 300ms;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --text-primary: #f5f5f5;
+        --text-secondary: #aaa;
+        --text-tertiary: #777;
+        --text-quaternary: #555;
+        --surface: #1a1a1a;
+        --surface-muted: #2a2a2a;
+        --border: #333;
+        --danger: #ef4444;
+        --positive: #22c55e;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--surface);
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .ra-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 17px;
+      font-weight: 500;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .ra-header .ra-newchat {
+      position: absolute;
+      right: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+      transition: all var(--t-fast) var(--ease-out);
+    }
+    .ra-header .ra-newchat:hover {
+      background: var(--surface-muted);
+      color: var(--text-primary);
+    }
+
+    .ra-main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+    }
+    .ra-main::-webkit-scrollbar { width: 6px; }
+    .ra-main::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 3px;
+    }
+
+    .ra-welcome {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 16px;
+      animation: ra-fade-in var(--t-slow) var(--ease-out);
+    }
+    .ra-welcome svg { color: var(--text-primary); }
+    .ra-welcome h1 {
+      font-size: 32px;
+      font-weight: 500;
+      color: var(--text-primary);
+      letter-spacing: 0.5px;
+    }
+    .ra-welcome p {
+      font-size: 16px;
+      color: var(--text-secondary);
+    }
+    .ra-examples {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 8px;
+      max-width: 600px;
+    }
+    .ra-chip {
+      padding: 10px 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 14px;
+      cursor: pointer;
+      transition: all var(--t-fast) var(--ease-out);
+      font-family: inherit;
+    }
+    .ra-chip:hover {
+      background: var(--surface-muted);
+      color: var(--text-primary);
+      border-color: var(--text-tertiary);
+    }
+
+    .ra-messages {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      max-width: 800px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .ra-msg {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      animation: ra-fade-in var(--t-normal) var(--ease-out);
+    }
+    .ra-msg.user { flex-direction: row-reverse; }
+    .ra-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .ra-msg.ai .ra-avatar {
+      background: var(--surface-muted);
+      color: var(--text-primary);
+    }
+    .ra-msg.user .ra-avatar {
+      background: var(--text-primary);
+      color: var(--surface);
+    }
+    .ra-content { max-width: 80%; display: flex; flex-direction: column; gap: 6px; }
+    .ra-msg.user .ra-content { align-items: flex-end; }
+    .ra-bubble {
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--text-primary);
+      word-wrap: break-word;
+      white-space: pre-wrap;
+    }
+    .ra-msg.user .ra-bubble {
+      background: var(--surface-muted);
+    }
+    .ra-msg.ai .ra-bubble {
+      background: transparent;
+      padding-left: 0;
+      padding-top: 0;
+    }
+    .ra-meta {
+      font-size: 12px;
+      color: var(--text-quaternary);
+      padding-left: 0;
+    }
+    .ra-msg.user .ra-meta { text-align: right; padding-right: 0; }
+
+    .ra-actions {
+      display: flex;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity var(--t-fast) var(--ease-out);
+      padding-left: 0;
+    }
+    .ra-msg.ai:hover .ra-actions { opacity: 1; }
+    .ra-action-btn {
+      background: none;
+      border: none;
+      color: var(--text-tertiary);
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all var(--t-fast) var(--ease-out);
+    }
+    .ra-action-btn:hover {
+      color: var(--text-primary);
+      background: var(--surface-muted);
+    }
+
+    .ra-loading {
+      display: flex;
+      gap: 4px;
+      padding: 12px 0;
+      align-items: center;
+    }
+    .ra-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-tertiary);
+      animation: ra-bounce 1.4s infinite ease-in-out both;
+    }
+    .ra-dot:nth-child(1) { animation-delay: -0.32s; }
+    .ra-dot:nth-child(2) { animation-delay: -0.16s; }
+    @keyframes ra-bounce {
+      0%, 80%, 100% { transform: scale(0.4); opacity: 0.4; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes ra-fade-in {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .ra-input-area {
+      padding: 16px;
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+      background: var(--surface);
+    }
+    .ra-input-wrap {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      max-width: 800px;
+      margin: 0 auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      background: var(--surface);
+      transition: all var(--t-fast) var(--ease-out);
+    }
+    .ra-input-wrap:focus-within {
+      border-color: var(--text-primary);
+      box-shadow: 0 0 0 1px var(--text-primary);
+    }
+    .ra-input-wrap textarea {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.5;
+      resize: none;
+      max-height: 200px;
+      min-height: 22px;
+      padding: 2px 0;
+    }
+    .ra-input-wrap textarea::placeholder { color: var(--text-quaternary); }
+    .ra-send, .ra-stop {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all var(--t-fast) var(--ease-out);
+      padding: 0;
+      flex-shrink: 0;
+    }
+    .ra-send {
+      background: var(--text-primary);
+      color: var(--surface);
+    }
+    .ra-send:disabled {
+      opacity: 0.25;
+      cursor: not-allowed;
+    }
+    .ra-send:not(:disabled):hover { opacity: 0.8; }
+    .ra-stop {
+      background: var(--surface-muted);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+    }
+    .ra-stop:hover {
+      background: var(--border);
+    }
+    .ra-footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-quaternary);
+      margin-top: 8px;
+    }
+    .ra-error {
+      color: var(--danger);
+      font-size: 14px;
+      padding: 8px 0;
+      max-width: 800px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .ra-code {
+      font-family: var(--font-mono);
+      background: var(--surface-muted);
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-size: 13px;
+      color: var(--text-primary);
+    }
+    .ra-codeblock {
+      font-family: var(--font-mono);
+      background: var(--surface-muted);
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.5;
+      overflow-x: auto;
+      margin: 8px 0;
+      border: 1px solid var(--border);
+    }
+
+    /* Memory sidebar */
+    .ra-layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+    .ra-sidebar {
+      width: 260px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      background: var(--surface);
+      transition: transform var(--t-normal) var(--ease-out);
+    }
+    .ra-sidebar-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ra-sidebar-new {
+      background: none;
+      border: none;
+      color: var(--text-tertiary);
+      cursor: pointer;
+      padding: 2px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ra-sidebar-new:hover { color: var(--text-primary); background: var(--surface-muted); }
+    .ra-chats {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ra-chats::-webkit-scrollbar { width: 4px; }
+    .ra-chats::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .ra-chat-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: all var(--t-fast) var(--ease-out);
+      position: relative;
+    }
+    .ra-chat-item:hover { background: var(--surface-muted); color: var(--text-primary); }
+    .ra-chat-item.active { background: var(--surface-muted); color: var(--text-primary); }
+    .ra-chat-item span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+    .ra-chat-item .ra-chat-del {
+      opacity: 0;
+      background: none;
+      border: none;
+      color: var(--text-tertiary);
+      cursor: pointer;
+      padding: 2px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .ra-chat-item:hover .ra-chat-del { opacity: 1; }
+    .ra-chat-del:hover { color: var(--danger); background: var(--surface); }
+    .ra-sidebar-empty {
+      text-align: center;
+      padding: 24px 16px;
+      font-size: 13px;
+      color: var(--text-quaternary);
+    }
+    .ra-chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .ra-menu-btn {
+      display: none;
+      position: absolute;
+      left: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 4px;
+    }
+    .ra-menu-btn:hover { background: var(--surface-muted); }
+    .ra-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.3);
+      z-index: 10;
+    }
+    .ra-overlay.open { display: block; }
+
+    @media (max-width: 768px) {
+      .ra-sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        z-index: 20;
+        transform: translateX(-100%);
+      }
+      .ra-sidebar.open { transform: translateX(0); }
+      .ra-menu-btn { display: flex; }
+      .ra-content { max-width: 85%; }
+      .ra-examples { flex-direction: column; align-items: stretch; }
+      .ra-chip { text-align: center; }
+      .ra-header .ra-newchat { display: none; }
+    }
+  </style>
+<base target="_blank">
+</head>
+<body>
+
+  <div class="ra-overlay" id="raOverlay" onclick="raCloseSidebar()"></div>
+
+  <div class="ra-layout">
+    <div class="ra-sidebar" id="raSidebar">
+      <div class="ra-sidebar-header">
+        <span>Chats</span>
+        <button class="ra-sidebar-new" onclick="raNewChat()" title="New chat">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+      </div>
+      <div class="ra-chats" id="raChats">
+        <div class="ra-sidebar-empty">No chats yet</div>
+      </div>
+    </div>
+
+    <div class="ra-chat-area">
+      <div class="ra-header">
+        <button class="ra-menu-btn" id="raMenuBtn" onclick="raOpenSidebar()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z"/>
+        </svg>
+        <span>RegenAI</span>
+        <button class="ra-newchat" onclick="raClear()">New chat</button>
+      </div>
+
+      <div class="ra-main" id="raMain">
+        <div class="ra-welcome" id="raWelcome">
+          <div>
+            <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z"/>
+            </svg>
+          </div>
+          <h1>RegenAI</h1>
+          <p>What can I help you with today?</p>
+          <div class="ra-examples">
+            <button class="ra-chip" onclick="raSetPrompt('Explain quantum computing in simple terms')">Explain quantum computing</button>
+            <button class="ra-chip" onclick="raSetPrompt('Write a Python function to sort a list using quicksort')">Write a Python script</button>
+            <button class="ra-chip" onclick="raSetPrompt('Help me debug a 500 Internal Server Error on my Flask app')">Help me debug this error</button>
+            <button class="ra-chip" onclick="raSetPrompt('Summarize the key principles of clean code architecture')">Summarize clean code principles</button>
+          </div>
+        </div>
+        <div class="ra-messages" id="raMessages" style="display:none;"></div>
+      </div>
+
+      <div class="ra-input-area">
+        <div class="ra-input-wrap">
+          <textarea id="raInput" placeholder="Ask RegenAI anything..." rows="1" oninput="raResize(this)" onkeydown="raKeydown(event)"></textarea>
+          <button class="ra-send" id="raSend" onclick="raSend()" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+          <button class="ra-stop" id="raStop" onclick="raStop()" style="display:none;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="6" y="6" width="12" height="12" rx="1.5"></rect>
+            </svg>
+          </button>
+        </div>
+        <div class="ra-footer">RegenAI may produce inaccurate information. Connects to https://regenai-bynitrix.onrender.com. Memory is temporary — refreshes clear all chats.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const raInput = document.getElementById('raInput');
+    const raSendBtn = document.getElementById('raSend');
+    const raStopBtn = document.getElementById('raStop');
+    const raMessages = document.getElementById('raMessages');
+    const raWelcome = document.getElementById('raWelcome');
+    const raMain = document.getElementById('raMain');
+    const raChats = document.getElementById('raChats');
+    const raSidebar = document.getElementById('raSidebar');
+    const raOverlay = document.getElementById('raOverlay');
+    let raIsLoading = false;
+    let raAbortCtrl = null;
+    let raLastUserText = '';
+
+    // ---- Temporary in-memory chat state (no localStorage) ----
+    let raChatId = null;
+    let raChatsList = [];
+
+    function raGenId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    function raRenderChats() {
+      if (raChatsList.length === 0) {
+        raChats.innerHTML = '<div class="ra-sidebar-empty">No chats yet</div>';
+        return;
+      }
+      raChats.innerHTML = '';
+      for (let i = raChatsList.length - 1; i >= 0; i--) {
+        const chat = raChatsList[i];
+        const item = document.createElement('div');
+        item.className = 'ra-chat-item' + (chat.id === raChatId ? ' active' : '');
+        const title = chat.title || 'New chat';
+        item.innerHTML =
+          '<span>' + raEscapeHtml(title) + '</span>' +
+          '<button class="ra-chat-del" onclick="raDeleteChat(event, \'' + chat.id + '\')" title="Delete">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>' +
+          '</button>';
+        item.onclick = function(e) {
+          if (e.target.closest('.ra-chat-del')) return;
+          raSwitchChat(chat.id);
+        };
+        raChats.appendChild(item);
+      }
+    }
+
+    function raNewChat() {
+      raChatId = raGenId();
+      const newChat = { id: raChatId, title: 'New chat', messages: [] };
+      raChatsList.push(newChat);
+      raRenderChats();
+      raClearUI();
+      raCloseSidebar();
+    }
+
+    function raSwitchChat(id) {
+      const chat = raChatsList.find(c => c.id === id);
+      if (!chat) return;
+      raChatId = id;
+      raRenderChats();
+      raClearUI();
+      if (chat.messages && chat.messages.length > 0) {
+        raWelcome.style.display = 'none';
+        raMessages.style.display = 'flex';
+        for (const m of chat.messages) {
+          raAddMessage(m.role, m.text, false);
+        }
+      }
+      raCloseSidebar();
+    }
+
+    function raDeleteChat(e, id) {
+      e.stopPropagation();
+      raChatsList = raChatsList.filter(c => c.id !== id);
+      if (raChatId === id) {
+        raChatId = null;
+        raClearUI();
+      }
+      raRenderChats();
+    }
+
+    function raEnsureChat() {
+      if (!raChatId) raNewChat();
+    }
+
+    function raUpdateChatTitle(text) {
+      const chat = raChatsList.find(c => c.id === raChatId);
+      if (chat && chat.title === 'New chat') {
+        chat.title = text.slice(0, 40) || 'New chat';
+        raRenderChats();
+      }
+    }
+
+    function raAppendToChat(role, text) {
+      const chat = raChatsList.find(c => c.id === raChatId);
+      if (chat) {
+        chat.messages.push({ role, text });
+      }
+    }
+
+    function raClearUI() {
+      raMessages.innerHTML = '';
+      raMessages.style.display = 'none';
+      raWelcome.style.display = 'flex';
+      raInput.value = '';
+      raResize(raInput);
+      raRemoveError();
+      raLastUserText = '';
+    }
+
+    function raOpenSidebar() {
+      raSidebar.classList.add('open');
+      raOverlay.classList.add('open');
+    }
+    function raCloseSidebar() {
+      raSidebar.classList.remove('open');
+      raOverlay.classList.remove('open');
+    }
+
+    // ---- Core UI functions ----
+    function raResize(el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 200) + 'px';
+      raSendBtn.disabled = !el.value.trim() || raIsLoading;
+    }
+
+    function raSetPrompt(text) {
+      raInput.value = text;
+      raResize(raInput);
+      raInput.focus();
+    }
+
+    function raKeydown(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        raSend();
+      }
+    }
+
+    function raEscapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function raFormatText(text) {
+      let html = raEscapeHtml(text);
+      html = html.replace(/`([^`\n]+)`/g, '<code class="ra-code">$1</code>');
+      html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      html = html.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
+      html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, function(match, lang, code) {
+        return '<pre class="ra-codeblock">' + raEscapeHtml(code.trim()) + '</pre>';
+      });
+      const parts = html.split(/(<pre class="ra-codeblock">[\s\S]*?<\/pre>)/g);
+      for (let i = 0; i < parts.length; i += 2) {
+        parts[i] = parts[i].replace(/\n/g, '<br>');
+      }
+      return parts.join('');
+    }
+
+    function raAddMessage(role, text, save) {
+      if (raWelcome.style.display !== 'none') {
+        raWelcome.style.display = 'none';
+        raMessages.style.display = 'flex';
+      }
+
+      const msg = document.createElement('div');
+      msg.className = 'ra-msg ' + role;
+      msg.dataset.role = role;
+
+      const avatar = document.createElement('div');
+      avatar.className = 'ra-avatar';
+      if (role === 'ai') {
+        avatar.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z"/></svg>';
+      } else {
+        avatar.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
+      }
+
+      const content = document.createElement('div');
+      content.className = 'ra-content';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'ra-bubble';
+      bubble.innerHTML = raFormatText(text);
+      content.appendChild(bubble);
+
+      if (role === 'ai') {
+        const meta = document.createElement('div');
+        meta.className = 'ra-meta';
+        meta.textContent = 'RegenAI';
+        content.appendChild(meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'ra-actions';
+        actions.innerHTML =
+          '<button class="ra-action-btn" onclick="raCopy(this)" title="Copy">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' +
+          '</button>' +
+          '<button class="ra-action-btn" onclick="raRegenerate()" title="Regenerate">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>' +
+          '</button>';
+        content.appendChild(actions);
+      }
+
+      msg.appendChild(avatar);
+      msg.appendChild(content);
+      raMessages.appendChild(msg);
+      raMain.scrollTop = raMain.scrollHeight;
+
+      if (save !== false) raAppendToChat(role, text);
+      return msg;
+    }
+
+    function raAddLoading() {
+      const msg = document.createElement('div');
+      msg.className = 'ra-msg ai';
+      msg.id = 'raLoadingMsg';
+
+      const avatar = document.createElement('div');
+      avatar.className = 'ra-avatar';
+      avatar.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z"/></svg>';
+
+      const content = document.createElement('div');
+      content.className = 'ra-content';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'ra-bubble';
+      bubble.innerHTML = '<div class="ra-loading"><div class="ra-dot"></div><div class="ra-dot"></div><div class="ra-dot"></div></div>';
+      content.appendChild(bubble);
+
+      const meta = document.createElement('div');
+      meta.className = 'ra-meta';
+      meta.textContent = 'RegenAI is thinking...';
+      content.appendChild(meta);
+
+      msg.appendChild(avatar);
+      msg.appendChild(content);
+      raMessages.appendChild(msg);
+      raMain.scrollTop = raMain.scrollHeight;
+    }
+
+    function raRemoveLoading() {
+      const el = document.getElementById('raLoadingMsg');
+      if (el) el.remove();
+    }
+
+    function raRemoveError() {
+      const el = document.getElementById('raErrorMsg');
+      if (el) el.remove();
+    }
+
+    function raShowError(text) {
+      raRemoveError();
+      const err = document.createElement('div');
+      err.className = 'ra-error';
+      err.id = 'raErrorMsg';
+      err.textContent = text;
+      raMessages.appendChild(err);
+      raMain.scrollTop = raMain.scrollHeight;
+    }
+
+    async function raSend() {
+      const text = raInput.value.trim();
+      if (!text || raIsLoading) return;
+
+      raEnsureChat();
+      raRemoveError();
+      raLastUserText = text;
+      raAddMessage('user', text);
+      raUpdateChatTitle(text);
+      raInput.value = '';
+      raResize(raInput);
+      raIsLoading = true;
+      raSendBtn.style.display = 'none';
+      raStopBtn.style.display = 'flex';
+      raAddLoading();
+
+      raAbortCtrl = new AbortController();
+      const timeoutId = setTimeout(() => raAbortCtrl.abort(), 30000);
+
+      try {
+        const res = await fetch(
+          'https://regenai-bynitrix.onrender.com/regenai/send?prompt=' + encodeURIComponent(text),
+          { signal: raAbortCtrl.signal }
+        );
+        clearTimeout(timeoutId);
+
+        if (!res.ok) {
+          throw new Error('Server returned ' + res.status);
+        }
+
+        const rawText = await res.text();
+        let responseText = rawText;
+
+        try {
+          const json = JSON.parse(rawText);
+          if (json.response !== undefined) {
+            responseText = json.response;
+          } else if (json.message !== undefined) {
+            responseText = json.message;
+          } else if (json.text !== undefined) {
+            responseText = json.text;
+          } else if (json.content !== undefined) {
+            responseText = json.content;
+          } else if (json.output !== undefined) {
+            responseText = json.output;
+          } else if (json.result !== undefined) {
+            responseText = json.result;
+          } else if (json.data !== undefined && typeof json.data === 'string') {
+            responseText = json.data;
+          } else if (json.reply !== undefined) {
+            responseText = json.reply;
+          } else if (json.answer !== undefined) {
+            responseText = json.answer;
+          } else {
+            responseText = JSON.stringify(json, null, 2);
+          }
+        } catch (e) {
+          responseText = rawText;
+        }
+
+        raRemoveLoading();
+        raAddMessage('ai', responseText);
+      } catch (err) {
+        clearTimeout(timeoutId);
+        raRemoveLoading();
+        if (err.name === 'AbortError') {
+          raShowError('Request timed out or was cancelled. Make sure your RegenAI server is running on https://regenai-bynitrix.onrender.com.');
+        } else if (err.message.includes('Failed to fetch') || err.message.includes('NetworkError')) {
+          raShowError('Cannot connect to https://regenai-bynitrix.onrender.com. Make sure your RegenAI server is running and has CORS enabled.');
+        } else {
+          raShowError('Error: ' + err.message);
+        }
+      } finally {
+        raIsLoading = false;
+        raSendBtn.disabled = !raInput.value.trim();
+        raSendBtn.style.display = 'flex';
+        raStopBtn.style.display = 'none';
+        raAbortCtrl = null;
+      }
+    }
+
+    function raStop() {
+      if (raAbortCtrl) {
+        raAbortCtrl.abort();
+      }
+    }
+
+    function raRegenerate() {
+      if (raLastUserText) {
+        raInput.value = raLastUserText;
+        raResize(raInput);
+        raSend();
+      }
+    }
+
+    function raCopy(btn) {
+      const bubble = btn.closest('.ra-content').querySelector('.ra-bubble');
+      const temp = document.createElement('div');
+      temp.innerHTML = bubble.innerHTML;
+      temp.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+      temp.querySelectorAll('.ra-codeblock').forEach(pre => {
+        pre.replaceWith('```\n' + pre.textContent + '\n```');
+      });
+      temp.querySelectorAll('.ra-code').forEach(code => {
+        code.replaceWith('`' + code.textContent + '`');
+      });
+      const text = temp.textContent;
+
+      navigator.clipboard.writeText(text).then(() => {
+        btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+        btn.style.color = 'var(--positive)';
+        setTimeout(() => {
+          btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+          btn.style.color = '';
+        }, 2000);
+      });
+    }
+
+    function raClear() {
+      raNewChat();
+    }
+
+    // Init
+    raNewChat();
+    raInput.focus();
+  </script>
+
+</body>
+</html>
