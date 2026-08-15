@@ -347,7 +347,6 @@
       border: 1px solid var(--border);
     }
 
-    /* Memory sidebar */
     .ra-layout {
       display: flex;
       flex: 1;
@@ -483,6 +482,7 @@
     }
   </style>
 <base target="_blank">
+<base target="_blank">
 </head>
 <body>
 
@@ -547,7 +547,7 @@
             </svg>
           </button>
         </div>
-        <div class="ra-footer">RegenAI may produce inaccurate information. Connects to https://regenai-bynitrix.onrender.com. Memory is temporary — refreshes clear all chats.</div>
+        <div class="ra-footer">RegenAI may produce inaccurate information. Connects to https://regenai-bynitrix.onrender.com. Conversations are stored locally.</div>
       </div>
     </div>
   </div>
@@ -566,12 +566,89 @@
     let raAbortCtrl = null;
     let raLastUserText = '';
 
-    // ---- Temporary in-memory chat state (no localStorage) ----
+    const LS_CHATS = 'regenai_chats';
+    const LS_CURRENT = 'regenai_current_chat';
+    const LS_MEMORY = 'regenai_memory';
     let raChatId = null;
     let raChatsList = [];
 
     function raGenId() {
       return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    function raLoadChats() {
+      try {
+        const raw = localStorage.getItem(LS_CHATS);
+        if (raw) raChatsList = JSON.parse(raw);
+      } catch (e) { raChatsList = []; }
+    }
+
+    function raSaveChats() {
+      localStorage.setItem(LS_CHATS, JSON.stringify(raChatsList));
+    }
+
+    function raLoadCurrentChat() {
+      try {
+        raChatId = localStorage.getItem(LS_CURRENT);
+      } catch (e) { raChatId = null; }
+    }
+
+    function raSaveCurrentChat() {
+      localStorage.setItem(LS_CURRENT, raChatId || '');
+    }
+
+    function raGetMemory() {
+      try {
+        const raw = localStorage.getItem(LS_MEMORY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) { return []; }
+    }
+
+    function raSetMemory(mem) {
+      localStorage.setItem(LS_MEMORY, JSON.stringify(mem));
+    }
+
+    function raAddMemory(text) {
+      const mem = raGetMemory();
+      mem.push({ id: raGenId(), text: text, time: Date.now() });
+      raSetMemory(mem);
+    }
+
+    function raUpdateMemory(text) {
+      const mem = raGetMemory();
+      const existing = mem.find(function(m) { return m.text === text; });
+      if (!existing) raAddMemory(text);
+    }
+
+    function raBuildMemoryContext() {
+      const mem = raGetMemory();
+      if (mem.length === 0) return '';
+      const lines = mem.map(function(m) { return '- ' + m.text; });
+      return 'The following is information the user has previously shared and wants you to remember. Keep these facts in mind when responding:\n\n' + lines.join('\n') + '\n\n';
+    }
+
+    function raExtractMemory(text) {
+      const lower = text.toLowerCase();
+      const patterns = [
+        /remember\s+(?:that\s+)?(.+)/i,
+        /don\'t forget\s+(?:that\s+)?(.+)/i,
+        /keep in mind\s+(?:that\s+)?(.+)/i,
+        /i (?:am|have|live|work|like|prefer|hate|love|need|want|use)\s+(.+)/i,
+        /my (?:name|age|birthday|address|email|phone|job|work|company|pet|car|favorite|favourite)\s+(?:is|are)\s+(.+)/i,
+        /i told you\s+(?:that\s+)?(.+)/i,
+        /just so you know[,\s]+(.+)/i,
+        /fyi[,\s]+(.+)/i,
+        /for your information[,\s]+(.+)/i,
+        /note that\s+(.+)/i,
+      ];
+      for (let i = 0; i < patterns.length; i++) {
+        const m = text.match(patterns[i]);
+        if (m && m[1]) return m[1].trim();
+      }
+      if (lower.indexOf('remember') !== -1 || lower.indexOf("don't forget") !== -1 || lower.indexOf('keep in mind') !== -1) {
+        return text.trim();
+      }
+      return null;
     }
 
     function raRenderChats() {
@@ -602,21 +679,25 @@
       raChatId = raGenId();
       const newChat = { id: raChatId, title: 'New chat', messages: [] };
       raChatsList.push(newChat);
+      raSaveChats();
+      raSaveCurrentChat();
       raRenderChats();
       raClearUI();
       raCloseSidebar();
     }
 
     function raSwitchChat(id) {
-      const chat = raChatsList.find(c => c.id === id);
+      const chat = raChatsList.find(function(c) { return c.id === id; });
       if (!chat) return;
       raChatId = id;
+      raSaveCurrentChat();
       raRenderChats();
       raClearUI();
       if (chat.messages && chat.messages.length > 0) {
         raWelcome.style.display = 'none';
         raMessages.style.display = 'flex';
-        for (const m of chat.messages) {
+        for (let j = 0; j < chat.messages.length; j++) {
+          const m = chat.messages[j];
           raAddMessage(m.role, m.text, false);
         }
       }
@@ -625,9 +706,11 @@
 
     function raDeleteChat(e, id) {
       e.stopPropagation();
-      raChatsList = raChatsList.filter(c => c.id !== id);
+      raChatsList = raChatsList.filter(function(c) { return c.id !== id; });
+      raSaveChats();
       if (raChatId === id) {
         raChatId = null;
+        raSaveCurrentChat();
         raClearUI();
       }
       raRenderChats();
@@ -638,17 +721,19 @@
     }
 
     function raUpdateChatTitle(text) {
-      const chat = raChatsList.find(c => c.id === raChatId);
+      const chat = raChatsList.find(function(c) { return c.id === raChatId; });
       if (chat && chat.title === 'New chat') {
         chat.title = text.slice(0, 40) || 'New chat';
+        raSaveChats();
         raRenderChats();
       }
     }
 
     function raAppendToChat(role, text) {
-      const chat = raChatsList.find(c => c.id === raChatId);
+      const chat = raChatsList.find(function(c) { return c.id === raChatId; });
       if (chat) {
-        chat.messages.push({ role, text });
+        chat.messages.push({ role: role, text: text });
+        raSaveChats();
       }
     }
 
@@ -671,7 +756,6 @@
       raOverlay.classList.remove('open');
     }
 
-    // ---- Core UI functions ----
     function raResize(el) {
       el.style.height = 'auto';
       el.style.height = Math.min(el.scrollHeight, 200) + 'px';
@@ -701,7 +785,7 @@
       let html = raEscapeHtml(text);
       html = html.replace(/`([^`\n]+)`/g, '<code class="ra-code">$1</code>');
       html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-      html = html.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
+      html = html.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
       html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, function(match, lang, code) {
         return '<pre class="ra-codeblock">' + raEscapeHtml(code.trim()) + '</pre>';
       });
@@ -822,6 +906,10 @@
       raLastUserText = text;
       raAddMessage('user', text);
       raUpdateChatTitle(text);
+
+      const memExtract = raExtractMemory(text);
+      if (memExtract) raUpdateMemory(memExtract);
+
       raInput.value = '';
       raResize(raInput);
       raIsLoading = true;
@@ -829,12 +917,15 @@
       raStopBtn.style.display = 'flex';
       raAddLoading();
 
+      const memContext = raBuildMemoryContext();
+      const fullPrompt = memContext ? memContext + text : text;
+
       raAbortCtrl = new AbortController();
-      const timeoutId = setTimeout(() => raAbortCtrl.abort(), 30000);
+      const timeoutId = setTimeout(function() { raAbortCtrl.abort(); }, 30000);
 
       try {
         const res = await fetch(
-          'https://regenai-bynitrix.onrender.com/regenai/send?prompt=' + encodeURIComponent(text),
+          'https://regenai-bynitrix.onrender.com/regenai/send?prompt=' + encodeURIComponent(fullPrompt),
           { signal: raAbortCtrl.signal }
         );
         clearTimeout(timeoutId);
@@ -880,7 +971,7 @@
         raRemoveLoading();
         if (err.name === 'AbortError') {
           raShowError('Request timed out or was cancelled. Make sure your RegenAI server is running on https://regenai-bynitrix.onrender.com.');
-        } else if (err.message.includes('Failed to fetch') || err.message.includes('NetworkError')) {
+        } else if (err.message.indexOf('Failed to fetch') !== -1 || err.message.indexOf('NetworkError') !== -1) {
           raShowError('Cannot connect to https://regenai-bynitrix.onrender.com. Make sure your RegenAI server is running and has CORS enabled.');
         } else {
           raShowError('Error: ' + err.message);
@@ -912,19 +1003,19 @@
       const bubble = btn.closest('.ra-content').querySelector('.ra-bubble');
       const temp = document.createElement('div');
       temp.innerHTML = bubble.innerHTML;
-      temp.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
-      temp.querySelectorAll('.ra-codeblock').forEach(pre => {
+      temp.querySelectorAll('br').forEach(function(br) { br.replaceWith('\n'); });
+      temp.querySelectorAll('.ra-codeblock').forEach(function(pre) {
         pre.replaceWith('```\n' + pre.textContent + '\n```');
       });
-      temp.querySelectorAll('.ra-code').forEach(code => {
+      temp.querySelectorAll('.ra-code').forEach(function(code) {
         code.replaceWith('`' + code.textContent + '`');
       });
       const text = temp.textContent;
 
-      navigator.clipboard.writeText(text).then(() => {
+      navigator.clipboard.writeText(text).then(function() {
         btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
         btn.style.color = 'var(--positive)';
-        setTimeout(() => {
+        setTimeout(function() {
           btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
           btn.style.color = '';
         }, 2000);
@@ -935,8 +1026,21 @@
       raNewChat();
     }
 
-    // Init
-    raNewChat();
+    raLoadChats();
+    raLoadCurrentChat();
+    if (raChatsList.length === 0) {
+      raNewChat();
+    } else if (raChatId) {
+      const chat = raChatsList.find(function(c) { return c.id === raChatId; });
+      if (chat) {
+        raRenderChats();
+        raSwitchChat(raChatId);
+      } else {
+        raNewChat();
+      }
+    } else {
+      raNewChat();
+    }
     raInput.focus();
   </script>
 
