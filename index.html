@@ -116,8 +116,13 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
-.ra-logo-mark svg { color: var(--text-primary); }
+.ra-logo-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .ra-welcome h1 {
   font-size: 28px;
   font-weight: 600;
@@ -176,10 +181,16 @@ body {
   flex-shrink: 0;
   margin-top: 2px;
   border: 1px solid var(--border);
+  overflow: hidden;
 }
 .ra-msg.ai .ra-avatar {
   background: var(--surface-muted);
   color: var(--text-primary);
+}
+.ra-msg.ai .ra-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .ra-msg.user .ra-avatar {
   background: #2a2a2a;
@@ -640,7 +651,7 @@ body {
 <div class="ra-main" id="raMain">
 <div class="ra-welcome" id="raWelcome">
 <div class="ra-logo-mark">
-<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg>
+<img src="./regenlogo.png" alt="RegenAI logo">
 </div>
 <h1>RegenAI</h1>
 <p>How can I help you today?</p>
@@ -979,7 +990,7 @@ function raAddMessage(role, text, save, reasoning) {
   const avatar = document.createElement('div');
   avatar.className = 'ra-avatar';
   if (role === 'ai') {
-    avatar.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg>';
+    avatar.innerHTML = '<img src="./regenlogo.png" alt="RegenAI">';
   } else {
     avatar.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
   }
@@ -1030,7 +1041,7 @@ function raAddLoading(label) {
   msg.id = 'raLoadingMsg';
   const avatar = document.createElement('div');
   avatar.className = 'ra-avatar';
-  avatar.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg>';
+  avatar.innerHTML = '<img src="./regenlogo.png" alt="RegenAI">';
   const content = document.createElement('div');
   content.className = 'ra-content';
   const bubble = document.createElement('div');
